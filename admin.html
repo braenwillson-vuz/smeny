@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Админка</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{--bg:#fff;--card:#f2f3f5;--tx:#14171c;--hint:#6b7280;--ac:#3b6cf6;--actx:#fff;--ok:#2faa6a;--r:16px}
+@media(prefers-color-scheme:dark){:root{--bg:#111315;--card:#1b1e22;--tx:#f1f2f4;--hint:#8b93a0}}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+body{font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--tx);padding:16px 16px calc(24px + env(safe-area-inset-bottom))}
+button,input{font:inherit;color:inherit}
+h2{font-size:22px;margin-bottom:12px}
+.hint{color:var(--hint);font-size:13px}
+.top{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+.top button{background:var(--card);border:0;border-radius:12px;padding:8px 14px;font-size:14px}
+.sum{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:14px}
+.sum div{background:var(--card);border-radius:14px;padding:10px 6px;text-align:center;min-width:0}
+.sum b{display:block;font-size:19px;font-variant-numeric:tabular-nums}
+.sum span{font-size:11px;color:var(--hint)}
+input{width:100%;padding:12px;border:0;border-radius:12px;background:var(--card);margin-bottom:10px}
+.chips{display:flex;gap:6px;overflow-x:auto;margin-bottom:12px}
+.chip{flex:none;border:0;background:var(--card);border-radius:20px;padding:7px 14px;font-size:14px}
+.chip.on{background:var(--ac);color:var(--actx)}
+.u{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:0;background:var(--card);border-radius:var(--r);padding:12px;margin-bottom:8px}
+.av{flex:none;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;font-weight:700;color:#fff;font-size:17px}
+.u .m{min-width:0;flex:1}
+.u .nm{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.u .r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.u .r b{display:block}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px}
+.st{background:var(--card);border-radius:var(--r);padding:12px;min-width:0}
+.st b{display:block;font-size:18px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.box{background:var(--card);border-radius:var(--r);padding:14px;margin-bottom:12px}
+.box h3{font-size:15px;margin-bottom:8px}
+.row{display:flex;justify-content:space-between;gap:10px;padding:7px 0;font-size:14px;font-variant-numeric:tabular-nums;border-top:1px solid var(--bg)}
+.row:first-of-type{border-top:0}
+.row i{font-style:normal;font-size:11px;padding:1px 7px;border-radius:9px;background:#f4d03f;color:#14171c;margin-left:6px}
+.btn{width:100%;height:46px;border:0;border-radius:var(--r);background:var(--ac);color:var(--actx);font-weight:600;margin-bottom:12px}
+.back{background:none;border:0;color:var(--ac);padding:4px 0;margin-bottom:10px}
+.empty{text-align:center;margin:40px 0}
+svg{width:100%;height:auto}svg text{fill:var(--hint);font-size:9px}.br{fill:var(--ac)}
+#toast{position:fixed;top:12px;left:50%;transform:translate(-50%,-80px);background:var(--tx);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:14px;transition:transform .2s}
+#toast.on{transform:translate(-50%,0)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+</style></head><body>
+<div id="toast"></div><div id="app"><p class="hint empty">Загрузка…</p></div>
+<script>
+const API='https://waiter-api.yarddollarov.workers.dev'; // тот же адрес, что и в index.html
+const tg=window.Telegram&&Telegram.WebApp;if(tg){tg.ready();tg.expand()}
+const $=s=>document.querySelector(s),app=$('#app');
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const fmt=(n,d=0)=>(+n||0).toLocaleString('ru-RU',{maximumFractionDigits:d});
+const name=u=>[u.first_name,u.last_name].filter(Boolean).join(' ')||u.username||String(u.tg_id);
+const ago=(t,now)=>{const m=Math.round((now-t)/6e4);return m<1?'только что':m<60?m+' мин назад':m<1440?Math.round(m/60)+' ч назад':Math.round(m/1440)+' дн назад'};
+const av=u=>`<div class=av style="background:hsl(${u.tg_id%360} 55% 48%)">${esc(name(u)[0].toUpperCase())}</div>`;
+let U=[],NOW=0,Q='',SORT='act',DET=null;
+function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');setTimeout(()=>t.classList.remove('on'),2000)}
+async function api(p){const r=await fetch(API+p,{headers:{Authorization:'tma '+(tg?tg.initData:'')}});
+ if(r.status===403)throw'Нет доступа: эта страница только для владельца.';if(!r.ok)throw'Ошибка сервера ('+r.status+')';return r.json()}
+async function load(){try{const r=await api('/api/admin/users');U=r.users;NOW=r.now;list()}catch(e){app.innerHTML=`<p class="hint empty">${esc(e.message||e)}${tg&&tg.initData?'':'<br>Откройте страницу командой /admin в боте.'}</p>`}}
+function list(){DET=null;if(tg)tg.BackButton.hide();
+ const f=U.filter(u=>(name(u)+' '+(u.username||'')).toLowerCase().includes(Q.toLowerCase()));
+ f.sort((a,b)=>SORT==='inc'?b.earned-a.earned:SORT==='n'?b.n-a.n:b.updated_at-a.updated_at);
+ const act=U.filter(u=>NOW-u.updated_at<7*864e5).length;
+ app.innerHTML=`<div class=top><h2 style="margin:0">Пользователи</h2><button data-a=ref>Обновить</button></div>
+ <div class=sum><div><b>${U.length}</b><span>всего</span></div><div><b>${act}</b><span>за 7 дней</span></div><div><b>${fmt(U.reduce((s,u)=>s+u.n,0))}</b><span>смен</span></div><div><b>${fmt(U.reduce((s,u)=>s+u.hours,0))}</b><span>часов</span></div></div>
+ <input id=q placeholder="Поиск по имени или @username" value="${esc(Q)}">
+ <div class=chips>${[['act','По активности'],['inc','По заработку'],['n','По числу смен']].map(([k,t])=>`<button class="chip${SORT===k?' on':''}" data-a=sort data-k=${k}>${t}</button>`).join('')}</div>`+
+ (f.length?f.map(u=>`<button class=u data-a=user data-id=${u.tg_id}>${av(u)}<div class=m><div class=nm>${esc(name(u))}</div><div class=hint>${u.username?'@'+esc(u.username)+' · ':''}${ago(u.updated_at,NOW)}</div></div><div class=r><b>${fmt(u.earned)} ${esc(u.cur)}</b><span class=hint>${u.n} смен</span></div></button>`).join(''):'<p class="hint empty">Пока никого нет.</p>')}
+async function user(id){try{const r=await api('/api/admin/user?id='+id);DET=r;detail()}catch(e){toast(e.message||e)}}
+function rows(){return Object.entries(DET.data.shifts||{}).filter(([,s])=>s.st==='done').map(([d,s])=>({d,...s,e:s.rate*s.hours+s.tips+s.rev*s.pct/100})).sort((a,b)=>b.d<a.d?-1:1)}
+function detail(){const u=DET.user,c=esc(u.cur),l=rows(),t=l.reduce((a,s)=>(a.h+=s.hours,a.e+=s.e,a.t+=s.tips,a),{h:0,e:0,t:0}),M={};
+ l.forEach(s=>M[s.d.slice(0,7)]=(M[s.d.slice(0,7)]||0)+s.e);
+ const ks=Object.keys(M).sort().slice(-12),mx=Math.max(...ks.map(k=>M[k]),1),w=320/(ks.length||1),bw=Math.min(w*.62,34);
+ const bars=ks.map((k,i)=>{const h=Math.max(2,M[k]/mx*68),x=i*w+(w-bw)/2;return`<rect class=br x=${x} y=${88-h} width=${bw} height=${h} rx=4 /><text x=${x+bw/2} y=104 text-anchor=middle>${k.slice(5)}.${k.slice(2,4)}</text>`}).join('');
+ if(tg){tg.BackButton.show();tg.BackButton.offClick(list);tg.BackButton.onClick(list)}
+ app.innerHTML=`<button class=back data-a=back>‹ Назад</button>
+ <div class=u style="cursor:default">${av(u)}<div class=m><div class=nm>${esc(name(u))}</div><div class=hint>${u.username?'@'+esc(u.username)+' · ':''}id ${u.tg_id}</div></div></div>
+ <div class=grid><div class=st><span class=hint>Заработано</span><b>${fmt(t.e)} ${c}</b></div><div class=st><span class=hint>Чаевые</span><b>${fmt(t.t)} ${c}</b></div>
+ <div class=st><span class=hint>Смен / часов</span><b>${l.length} / ${fmt(t.h,1)}</b></div><div class=st><span class=hint>В час</span><b>${t.h?fmt(t.e/t.h):'—'} ${c}</b></div></div>
+ <div class=box><h3>Заработок по месяцам</h3><svg viewBox="0 0 320 110">${bars}</svg></div>
+ <button class=btn data-a=csv>Копировать смены в CSV</button>
+ <div class=box><h3>Смены (${l.length})</h3>${l.map(s=>`<div class=row><span>${s.d.slice(8)}.${s.d.slice(5,7)}.${s.d.slice(0,4)}${s.job==='side'?'<i>подработка</i>':''}</span><span>${fmt(s.hours,1)} ч · ${fmt(s.tips)} · <b>${fmt(s.e)} ${c}</b></span></div>`).join('')||'<p class=hint>Нет смен.</p>'}</div>
+ <p class=hint style="text-align:center">Синхронизировано ${ago(u.updated_at,NOW)}</p>`;scrollTo(0,0)}
+function csv(){const q=v=>'"'+String(v).replace(/"/g,'""')+'"',l=rows();
+ return ['date;hours;rate;tips;revenue;pct;job;earned'].concat(l.map(s=>[s.d,s.hours,s.rate,s.tips,s.rev,s.pct,s.job||'main',Math.round(s.e)].map(q).join(';'))).join('\n')}
+app.onclick=e=>{const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a;
+ if(a==='user')user(b.dataset.id);else if(a==='back')list();else if(a==='ref'){load()}
+ else if(a==='sort'){SORT=b.dataset.k;list()}
+ else if(a==='csv'){try{navigator.clipboard.writeText(csv());toast('Скопировано')}catch(_){toast('Не удалось скопировать')}}};
+app.oninput=e=>{if(e.target.id==='q'){Q=e.target.value;const p=e.target.selectionStart;list();const i=$('#q');i.focus();i.setSelectionRange(p,p)}};
+load();
+</script></body></html>
