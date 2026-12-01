@@ -19,6 +19,7 @@ input{display:block;width:100%;margin-top:4px;padding:12px;border:0;border-radiu
 .sum b{display:block;font-size:19px;font-variant-numeric:tabular-nums}
 .sum span{font-size:11px;color:var(--hint)}
 .chips{display:flex;gap:6px;overflow-x:auto;margin-bottom:12px;padding-bottom:2px}
+#q{margin-bottom:10px}
 .chip{flex:none;border:0;background:var(--card);border-radius:20px;padding:7px 14px;font-size:14px}
 .chip.on{background:var(--ac);color:var(--actx)}
 .chip.on.sd{background:var(--ye);color:#14171c}
@@ -112,16 +113,16 @@ async function api(p){const r=await fetch(API+p,{headers:{Authorization:'tma '+(
  if(r.status===403)throw new Error('Нет доступа: эта страница только для владельца.');if(!r.ok)throw new Error('Ошибка сервера ('+r.status+')');return r.json()}
 
 /* ---------- список пользователей ---------- */
-let U=[],NOW=0,Q='',SORT='act',CURU=null;
+let U=[],NOW=0,Q='',SORT='inc',CURU=null;
 async function load(){try{const r=await api('/api/admin/users');U=r.users;NOW=r.now;list()}catch(e){app.innerHTML=`<p class="hint empty">${esc(e.message||e)}${tg&&tg.initData?'':'<br>Откройте страницу командой /admin в боте.'}</p>`}}
 function list(){if(tg&&tg.BackButton)tg.BackButton.hide();
  const f=U.filter(u=>(name(u)+' '+(u.username||'')).toLowerCase().includes(Q.toLowerCase()));
- f.sort((a,b)=>SORT==='inc'?b.earned-a.earned:SORT==='n'?b.n-a.n:b.updated_at-a.updated_at);
+ f.sort((a,b)=>SORT==='inc'?b.earned-a.earned:b.tips-a.tips);
  const act=U.filter(u=>NOW-u.updated_at<7*864e5).length;
  app.innerHTML=`<div class=top><h2 style="margin:0">Пользователи</h2><button data-a=ref>Обновить</button></div>
  <div class=sum><div><b>${U.length}</b><span>всего</span></div><div><b>${act}</b><span>за 7 дней</span></div><div><b>${fmt(U.reduce((s,u)=>s+u.n,0))}</b><span>смен</span></div><div><b>${fmt(U.reduce((s,u)=>s+u.hours,0))}</b><span>часов</span></div></div>
  <input id=q placeholder="Поиск по имени или @username" value="${esc(Q)}">
- <div class=chips>${[['act','По активности'],['inc','По заработку'],['n','По числу смен']].map(([k,t])=>`<button class="chip${SORT===k?' on':''}" data-a=sort data-k=${k}>${t}</button>`).join('')}</div>`+
+ <div class=chips>${[['inc','По заработку'],['tips','По чаевым']].map(([k,t])=>`<button class="chip${SORT===k?' on':''}" data-a=sort data-k=${k}>${t}</button>`).join('')}</div>`+
  (f.length?f.map(u=>`<button class=u data-a=user data-id=${u.tg_id}>${av(u)}<div class=m><div class=nm>${esc(name(u))}</div><div class=hint>${u.username?'@'+esc(u.username)+' · ':''}${ago(u.updated_at,NOW)}</div></div><div class=r><b>${fmt(u.earned)} ${esc(u.cur)}</b><span class=hint>${u.n} смен</span></div></button>`).join(''):'<p class="hint empty">Пока никого нет.</p>')}
 async function openProfile(id){
  app.innerHTML='<p class="hint empty">Загрузка…</p>';
